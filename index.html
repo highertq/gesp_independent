@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GESP C++ 刷题系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.3.4/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        [v-cloak] { display: none; }
+        .fade-enter-active, .fade-leave-active {
+            transition: opacity 0.3s ease;
+        }
+        .fade-enter-from, .fade-leave-to {
+            opacity: 0;
+        }
+        .slide-enter-active, .slide-leave-active {
+            transition: all 0.3s ease;
+        }
+        .slide-enter-from {
+            transform: translateX(30px);
+            opacity: 0;
+        }
+        .slide-leave-to {
+            transform: translateX(-30px);
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app" v-cloak>
+        <!-- 主容器 -->
+        <div class="min-h-screen">
+            <!-- 头部 -->
+            <header class="bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg">
+                <div class="container mx-auto px-4 py-6">
+                    <h1 class="text-3xl font-bold text-center">GESP C++ 刷题系统</h1>
+                    <p class="text-center text-blue-100 mt-2">CCF 编程能力等级认证 选择题练习</p>
+                </div>
+            </header>
+
+            <!-- 试卷选择页面 -->
+            <div v-if="currentView === 'selector'" class="container mx-auto px-4 py-8">
+                <div class="mb-8">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-2">选择试卷</h2>
+                    <p class="text-gray-600">共 {{ papers.length }} 套试卷可供练习</p>
+                </div>
+
+                <!-- 按级别分组显示 -->
+                <div v-for="level in [1, 2, 3, 4, 5, 6, 7, 8]" :key="level" class="mb-8">
+                    <div v-if="getPapersByLevel(level).length > 0">
+                        <h3 class="text-xl font-semibold text-gray-700 mb-4 border-l-4 border-blue-500 pl-3">
+                            {{ level }} 级
+                        </h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div 
+                                v-for="paper in getPapersByLevel(level)" 
+                                :key="paper.id"
+                                @click="selectPaper(paper)"
+                                class="bg-white rounded-lg shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer transform hover:-translate-y-1 border border-gray-200"
+                            >
+                                <div class="p-6">
+                                    <div class="flex justify-between items-start mb-3">
+                                        <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
+                                            {{ level }} 级
+                                        </span>
+                                        <span class="text-gray-500 text-sm">{{ paper.date }}</span>
+                                    </div>
+                                    <h4 class="text-lg font-bold text-gray-800 mb-2">{{ paper.title }}</h4>
+                                    <div class="flex items-center text-gray-600 text-sm">
+                                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                        </svg>
+                                        <span>共 {{ paper.questions.length }} 题</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 答题页面 -->
+            <div v-if="currentView === 'quiz'" class="container mx-auto px-4 py-8">
+                <!-- 试卷信息和进度 -->
+                <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <div>
+                            <h2 class="text-2xl font-bold text-gray-800">{{ currentPaper.title }}</h2>
+                            <p class="text-gray-600 mt-1">{{ currentPaper.date }}</p>
+                        </div>
+                        <button 
+                            @click="backToSelector"
+                            class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                        >
+                            返回选择
+                        </button>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-3">
+                        <div 
+                            class="bg-blue-600 h-3 rounded-full transition-all duration-300"
+                            :style="{ width: progress + '%' }"
+                        ></div>
+                    </div>
+                    <p class="text-sm text-gray-600 mt-2">
+                        进度: {{ currentQuestionIndex + 1 }} / {{ currentPaper.questions.length }} 
+                        ({{ Math.round(progress) }}%)
+                    </p>
+                </div>
+
+                <!-- 题目卡片 -->
+                <transition name="slide" mode="out-in">
+                    <div :key="currentQuestionIndex" class="bg-white rounded-lg shadow-md p-8 mb-6">
+                        <div class="mb-6">
+                            <div class="flex items-start">
+                                <span class="inline-block px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium mr-3">
+                                    第 {{ currentQuestionIndex + 1 }} 题
+                                </span>
+                                <span class="inline-block px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-medium">
+                                    {{ currentQuestion.type === 'choice' ? '选择题' : '判断题' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <h3 class="text-xl font-semibold text-gray-800 mb-6 leading-relaxed">
+                            {{ currentQuestion.question }}
+                        </h3>
+
+                        <!-- 选择题选项 -->
+                        <div v-if="currentQuestion.type === 'choice'" class="space-y-3">
+                            <button
+                                v-for="option in ['A', 'B', 'C', 'D']"
+                                :key="option"
+                                @click="selectAnswer(option)"
+                                :disabled="userAnswers[currentQuestionIndex] !== undefined"
+                                :class="getOptionClass(option)"
+                                class="w-full text-left px-6 py-4 rounded-lg border-2 transition-all duration-200 font-medium"
+                            >
+                                <span class="font-bold mr-3">{{ option }}.</span>
+                                <span>{{ currentQuestion.options[option] }}</span>
+                            </button>
+                        </div>
+
+                        <!-- 判断题选项 -->
+                        <div v-if="currentQuestion.type === 'judge'" class="flex gap-4 justify-center">
+                            <button
+                                @click="selectAnswer('true')"
+                                :disabled="userAnswers[currentQuestionIndex] !== undefined"
+                                :class="getJudgeOptionClass('true')"
+                                class="px-12 py-6 rounded-lg border-2 transition-all duration-200 font-bold text-lg"
+                            >
+                                ✓ 正确
+                            </button>
+                            <button
+                                @click="selectAnswer('false')"
+                                :disabled="userAnswers[currentQuestionIndex] !== undefined"
+                                :class="getJudgeOptionClass('false')"
+                                class="px-12 py-6 rounded-lg border-2 transition-all duration-200 font-bold text-lg"
+                            >
+                                ✗ 错误
+                            </button>
+                        </div>
+
+                        <!-- 答案解析 -->
+                        <div v-if="userAnswers[currentQuestionIndex] !== undefined" class="mt-6 p-4 rounded-lg" :class="isCorrect(currentQuestionIndex) ? 'bg-green-50 border-2 border-green-200' : 'bg-red-50 border-2 border-red-200'">
+                            <div class="flex items-center mb-2">
+                                <span v-if="isCorrect(currentQuestionIndex)" class="text-green-700 font-bold text-lg">✓ 回答正确！</span>
+                                <span v-else class="text-red-700 font-bold text-lg">✗ 回答错误</span>
+                            </div>
+                            <div class="text-gray-700">
+                                <p class="mb-1">
+                                    <span class="font-semibold">正确答案：</span>
+                                    <span v-if="currentQuestion.type === 'choice'">{{ currentQuestion.answer }}</span>
+                                    <span v-else>{{ currentQuestion.answer === 'true' ? '正确' : '错误' }}</span>
+                                </p>
+                                <p v-if="currentQuestion.explanation" class="mt-2">
+                                    <span class="font-semibold">解析：</span>{{ currentQuestion.explanation }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </transition>
+
+                <!-- 导航按钮 -->
+                <div class="flex justify-between items-center mb-6">
+                    <button
+                        @click="previousQuestion"
+                        :disabled="currentQuestionIndex === 0"
+                        :class="currentQuestionIndex === 0 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'"
+                        class="px-6 py-3 bg-blue-600 text-white rounded-lg transition-colors font-medium"
+                    >
+                        ← 上一题
+                    </button>
+                    <button
+                        @click="nextQuestion"
+                        :disabled="currentQuestionIndex === currentPaper.questions.length - 1"
+                        :class="currentQuestionIndex === currentPaper.questions.length - 1 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'"
+                        class="px-6 py-3 bg-blue-600 text-white rounded-lg transition-colors font-medium"
+                    >
+                        下一题 →
+                    </button>
+                </div>
+
+                <!-- 答题卡 -->
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">答题卡</h3>
+                    <div class="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-15 gap-2">
+                        <button
+                            v-for="(question, index) in currentPaper.questions"
+                            :key="index"
+                            @click="jumpToQuestion(index)"
+                            :class="getAnswerCardClass(index)"
+                            class="w-12 h-12 rounded-lg font-medium transition-all duration-200"
+                        >
+                            {{ index + 1 }}
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-4 mt-6 text-sm">
+                        <div class="flex items-center">
+                            <div class="w-6 h-6 bg-blue-600 text-white rounded mr-2 flex items-center justify-center">✓</div>
+                            <span>当前题</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-6 h-6 bg-green-500 text-white rounded mr-2 flex items-center justify-center">✓</div>
+                            <span>答对</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-6 h-6 bg-red-500 text-white rounded mr-2 flex items-center justify-center">✗</div>
+                            <span>答错</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-6 h-6 bg-gray-200 rounded mr-2"></div>
+                            <span>未答</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 统计信息 -->
+                <div v-if="answeredCount > 0" class="bg-white rounded-lg shadow-md p-6 mt-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">答题统计</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="text-center p-4 bg-blue-50 rounded-lg">
+                            <div class="text-3xl font-bold text-blue-600">{{ answeredCount }}</div>
+                            <div class="text-gray-600 text-sm mt-1">已答题数</div>
+                        </div>
+                        <div class="text-center p-4 bg-green-50 rounded-lg">
+                            <div class="text-3xl font-bold text-green-600">{{ correctCount }}</div>
+                            <div class="text-gray-600 text-sm mt-1">答对</div>
+                        </div>
+                        <div class="text-center p-4 bg-red-50 rounded-lg">
+                            <div class="text-3xl font-bold text-red-600">{{ wrongCount }}</div>
+                            <div class="text-gray-600 text-sm mt-1">答错</div>
+                        </div>
+                        <div class="text-center p-4 bg-purple-50 rounded-lg">
+                            <div class="text-3xl font-bold text-purple-600">{{ accuracy }}%</div>
+                            <div class="text-gray-600 text-sm mt-1">正确率</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        // 题目数据
+        const questionsData = {
+            papers: [
+                {
+                    id: "2024-03-level1",
+                    title: "2024年3月 GESP C++ 一级",
+                    level: 1,
+                    date: "2024-03",
+                    questions: [
+                        {
+                            id: 1,
+                            type: "choice",
+                            question: "在C++中，下列哪个关键字用于定义常量？",
+                            options: {
+                                A: "var",
+                                B: "const",
+                                C: "let",
+                                D: "final"
+                            },
+                            answer: "B",
+                            explanation: "在C++中，const关键字用于定义常量，表示该变量的值不能被修改。"
+                        },
+                        {
+                            id: 2,
+                            type: "choice",
+                            question: "以下哪个是C++的正确注释方式？",
+                            options: {
+                                A: "# 这是注释",
+                                B: "<!-- 这是注释 -->",
+                                C: "// 这是注释",
+                                D: "/* 这是注释"
+                            },
+                            answer: "C",
+                            explanation: "C++支持两种注释方式：单行注释使用//，多行注释使用/* */。选项C是正确的单行注释格式。"
+                        },
+                        {
+                            id: 3,
+                            type: "judge",
+                            question: "在C++中，int类型变量可以存储小数。",
+                            answer: "false",
+                            explanation: "int类型只能存储整数，不能存储小数。如果需要存储小数，应该使用float或double类型。"
+                        },
+                        {
+                            id: 4,
+                            type: "choice",
+                            question: "下列哪个是C++的输出语句？",
+                            options: {
+                                A: "print()",
+                                B: "cout <<",
+                                C: "printf()",
+                                D: "echo"
+                            },
+                            answer: "B",
+                            explanation: "在C++中，cout是标准输出流对象，使用<<运算符输出内容。printf()是C语言的函数。"
+                        },
+                        {
+                            id: 5,
+                            type: "judge",
+                            question: "C++程序的入口函数是main()函数。",
+                            answer: "true",
+                            explanation: "正确。每个C++程序必须有一个main()函数作为程序的入口点，程序从main()函数开始执行。"
+                        }
+                    ]
+                },
+                {
+                    id: "2024-06-level1",
+                    title: "2024年6月 GESP C++ 一级",
+                    level: 1,
+                    date: "2024-06",
+                    questions: [
+                        {
+                            id: 1,
+                            type: "choice",
+                            question: "C++中，下列哪个符号用于表示赋值操作？",
+                            options: {
+                                A: "==",
+                                B: "=",
+                                C: ":=",
+                                D: "<-"
+                            },
+                            answer: "B",
+                            explanation: "在C++中，单个等号=用于赋值操作，而双等号==用于比较操作。"
+                        },
+                        {
+                            id: 2,
+                            type: "judge",
+                            question: "变量名可以以数字开头。",
+                            answer: "false",
+                            explanation: "在C++中，变量名必须以字母或下划线开头，不能以数字开头。"
+                        },
+                        {
+                            id: 3,
+                            type: "choice",
+                            question: "以下哪个是合法的C++变量名？",
+                            options: {
+                                A: "2name",
+                                B: "my-name",
+                                C: "my_name",
+                                D: "int"
+                            },
+                            answer: "C",
+                            explanation: "my_name是合法的变量名。2name以数字开头不合法，my-name包含非法字符-，int是关键字不能作为变量名。"
+                        }
+                    ]
+                },
+                {
+                    id: "2023-12-level2",
+                    title: "2023年12月 GESP C++ 二级",
+                    level: 2,
+                    date: "2023-12",
+                    questions: [
+                        {
+                            id: 1,
+                            type: "choice",
+                            question: "在C++中，for循环的语法结构是什么？",
+                            options: {
+                                A: "for (初始化; 条件; 更新)",
+                                B: "for (条件; 初始化; 更新)",
+                                C: "for (更新; 条件; 初始化)",
+                                D: "for (条件)"
+                            },
+                            answer: "A",
+                            explanation: "for循环的标准语法是：for(初始化表达式; 条件表达式; 更新表达式)，三个部分用分号分隔。"
+                        },
+                        {
+                            id: 2,
+                            type: "choice",
+                            question: "数组的下标从几开始？",
+                            options: {
+                                A: "0",
+                                B: "1",
+                                C: "-1",
+                                D: "任意数字"
+                            },
+                            answer: "A",
+                            explanation: "在C++中，数组的下标从0开始。如果数组有n个元素，下标范围是0到n-1。"
+                        },
+                        {
+                            id: 3,
+                            type: "judge",
+                            question: "while循环和do-while循环的区别在于，do-while循环至少会执行一次循环体。",
+                            answer: "true",
+                            explanation: "正确。while循环先判断条件再执行，可能一次都不执行；而do-while循环先执行再判断，因此至少执行一次。"
+                        },
+                        {
+                            id: 4,
+                            type: "choice",
+                            question: "break语句在循环中的作用是？",
+                            options: {
+                                A: "跳过本次循环，继续下次循环",
+                                B: "结束整个循环",
+                                C: "暂停循环",
+                                D: "重新开始循环"
+                            },
+                            answer: "B",
+                            explanation: "break语句用于立即终止循环，跳出循环体。而continue语句是跳过本次循环继续下次循环。"
+                        }
+                    ]
+                }
+            ]
+        };
+
+        createApp({
+            data() {
+                return {
+                    papers: questionsData.papers,
+                    currentView: 'selector', // 'selector' 或 'quiz'
+                    currentPaper: null,
+                    currentQuestionIndex: 0,
+                    userAnswers: {} // { questionIndex: userAnswer }
+                }
+            },
+            computed: {
+                currentQuestion() {
+                    if (!this.currentPaper) return null;
+                    return this.currentPaper.questions[this.currentQuestionIndex];
+                },
+                progress() {
+                    if (!this.currentPaper) return 0;
+                    return ((this.currentQuestionIndex + 1) / this.currentPaper.questions.length) * 100;
+                },
+                answeredCount() {
+                    return Object.keys(this.userAnswers).length;
+                },
+                correctCount() {
+                    return Object.keys(this.userAnswers).filter(index => this.isCorrect(parseInt(index))).length;
+                },
+                wrongCount() {
+                    return this.answeredCount - this.correctCount;
+                },
+                accuracy() {
+                    if (this.answeredCount === 0) return 0;
+                    return Math.round((this.correctCount / this.answeredCount) * 100);
+                }
+            },
+            methods: {
+                getPapersByLevel(level) {
+                    return this.papers.filter(paper => paper.level === level);
+                },
+                selectPaper(paper) {
+                    this.currentPaper = paper;
+                    this.currentQuestionIndex = 0;
+                    this.userAnswers = {};
+                    this.currentView = 'quiz';
+                },
+                backToSelector() {
+                    this.currentView = 'selector';
+                    this.currentPaper = null;
+                    this.currentQuestionIndex = 0;
+                    this.userAnswers = {};
+                },
+                selectAnswer(answer) {
+                    if (this.userAnswers[this.currentQuestionIndex] !== undefined) return;
+                    this.userAnswers[this.currentQuestionIndex] = answer;
+                },
+                isCorrect(questionIndex) {
+                    const question = this.currentPaper.questions[questionIndex];
+                    const userAnswer = this.userAnswers[questionIndex];
+                    return userAnswer === question.answer;
+                },
+                getOptionClass(option) {
+                    const userAnswer = this.userAnswers[this.currentQuestionIndex];
+                    if (userAnswer === undefined) {
+                        return 'border-gray-300 hover:border-blue-500 hover:bg-blue-50 cursor-pointer';
+                    }
+                    
+                    const correctAnswer = this.currentQuestion.answer;
+                    if (option === correctAnswer) {
+                        return 'border-green-500 bg-green-50 text-green-800';
+                    }
+                    if (option === userAnswer && option !== correctAnswer) {
+                        return 'border-red-500 bg-red-50 text-red-800';
+                    }
+                    return 'border-gray-300 bg-gray-50 text-gray-500';
+                },
+                getJudgeOptionClass(option) {
+                    const userAnswer = this.userAnswers[this.currentQuestionIndex];
+                    if (userAnswer === undefined) {
+                        return 'border-gray-300 hover:border-blue-500 hover:bg-blue-50 cursor-pointer';
+                    }
+                    
+                    const correctAnswer = this.currentQuestion.answer;
+                    if (option === correctAnswer) {
+                        return 'border-green-500 bg-green-50 text-green-800';
+                    }
+                    if (option === userAnswer && option !== correctAnswer) {
+                        return 'border-red-500 bg-red-50 text-red-800';
+                    }
+                    return 'border-gray-300 bg-gray-50 text-gray-500';
+                },
+                getAnswerCardClass(index) {
+                    if (index === this.currentQuestionIndex) {
+                        return 'bg-blue-600 text-white border-2 border-blue-600';
+                    }
+                    const userAnswer = this.userAnswers[index];
+                    if (userAnswer === undefined) {
+                        return 'bg-gray-200 text-gray-700 hover:bg-gray-300';
+                    }
+                    if (this.isCorrect(index)) {
+                        return 'bg-green-500 text-white';
+                    }
+                    return 'bg-red-500 text-white';
+                },
+                previousQuestion() {
+                    if (this.currentQuestionIndex > 0) {
+                        this.currentQuestionIndex--;
+                    }
+                },
+                nextQuestion() {
+                    if (this.currentQuestionIndex < this.currentPaper.questions.length - 1) {
+                        this.currentQuestionIndex++;
+                    }
+                },
+                jumpToQuestion(index) {
+                    this.currentQuestionIndex = index;
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
+
